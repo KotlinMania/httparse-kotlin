@@ -1,0 +1,8 @@
+httparse-kotlin
+
+This Kotlin Multiplatform port takes the upstream Rust crate files from:
+  https://github.com/seanmonstar/httparse
+
+Upstream files mirrored here:
+  LICENSE-APACHE - copied unchanged from the upstream httparse 1.10.1 crate.
+  LICENSE-MIT - copied unchanged from the upstream httparse 1.10.1 crate.
