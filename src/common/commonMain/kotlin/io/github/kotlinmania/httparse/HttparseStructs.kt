@@ -1,7 +1,7 @@
 package io.github.kotlinmania.httparse
 
 import io.github.kotlinmania.httparse.iter.Bytes
-import io.github.kotlinmania.rustlang.core.fmt.builders.debugStructNew
+import io.github.kotlinmania.rustlang.core.fmt.DebugStruct
 import io.github.kotlinmania.rustlang.core.mem.FieldSpec
 import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.mem.ReprKind
@@ -806,7 +806,7 @@ public open class Header(
     }
 
     public open fun fmt(f: StringBuilder): io.github.kotlinmania.rustlang.core.result.Result<Unit, io.github.kotlinmania.rustlang.core.fmt.Error> {
-        val f1 = debugStructNew(f, "Header")
+        val f1 = DebugStruct(f, "Header")
         f1.field("name", this.name)
         when (val matchVal = fromUtf8(this.value)) {
             is RustResult.Ok -> {
