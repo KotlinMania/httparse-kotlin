@@ -8,13 +8,10 @@ import io.github.kotlinmania.rustlang.core.arch.aarch64.*
 import io.github.kotlinmania.rustlang.core.mem.asPtr
 import io.github.kotlinmania.rustlang.core.ptr.ConstPtr
 import io.github.kotlinmania.rustlang.core.ptr.constptr.asRef
-import io.github.kotlinmania.rustlang.core.ptr.constptr.len
 import io.github.kotlinmania.rustlang.core.slice.asPtr
-import io.github.kotlinmania.rustlang.core.slice.len
-import io.github.kotlinmania.rustlang.core.str.len
 
 public fun matchHeaderNameVectored(bytes: Bytes) {
-    while (bytes.asRef().len() >= 16) {
+    while (bytes.asRef().size >= 16) {
         // SAFETY: ensured that there are at least 16 bytes remaining
         run {
             val advance = matchHeaderNameChar16Neon(bytes.asRef().asPtr())
@@ -28,7 +25,7 @@ public fun matchHeaderNameVectored(bytes: Bytes) {
 }
 
 public fun matchHeaderValueVectored(bytes: Bytes) {
-    while (bytes.asRef().len() >= 16) {
+    while (bytes.asRef().size >= 16) {
         // SAFETY: ensured that there are at least 16 bytes remaining
         run {
             val advance = matchHeaderValueChar16Neon(bytes.asRef().asPtr())
@@ -42,7 +39,7 @@ public fun matchHeaderValueVectored(bytes: Bytes) {
 }
 
 public fun matchUriVectored(bytes: Bytes) {
-    while (bytes.asRef().len() >= 16) {
+    while (bytes.asRef().size >= 16) {
         // SAFETY: ensured that there are at least 16 bytes remaining
         run {
             val advance = matchUrlChar16Neon(bytes.asRef().asPtr())

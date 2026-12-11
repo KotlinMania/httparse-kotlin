@@ -526,7 +526,7 @@ internal fun parseHeadersIterUninit(headers: MutableList<MaybeUninit<Header>>, b
     }
     val autoshrink = ShrinkOnDrop(headers = headers, numHeaders = 0)
     // Track starting pointer to calculate the number of bytes parsed.
-    val start = bytes.asRef().asPtr().toInt()
+    val start = bytes.asRef().asPtr().rawAddress.toInt()
     var result = RustResult.Err<Int, Error>(Error.TooManyHeaders)
     val iter = ArrayDeque(autoshrink.headers)
     while (true) {
@@ -561,12 +561,12 @@ internal fun parseHeadersIterUninit(headers: MutableList<MaybeUninit<Header>>, b
                     return RustResult.Err<Int, Error>(Error.NewLine)
                 }
             }
-            val end = bytes.asRef().asPtr().toInt()
+            val end = bytes.asRef().asPtr().rawAddress.toInt()
             result = RustResult.Ok<Int, Error>(Status.Complete(end - start))
             break
         }
         if (b1 == 10u.toUByte()) {
-            val end1 = bytes.asRef().asPtr().toInt()
+            val end1 = bytes.asRef().asPtr().rawAddress.toInt()
             result = RustResult.Ok<Int, Error>(Status.Complete(end1 - start))
             break
         }

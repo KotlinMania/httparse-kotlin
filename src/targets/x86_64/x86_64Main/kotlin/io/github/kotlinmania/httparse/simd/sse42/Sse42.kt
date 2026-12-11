@@ -5,13 +5,10 @@ import io.github.kotlinmania.httparse.iter.Bytes
 import io.github.kotlinmania.rustlang.core.arch.x8664.*
 import io.github.kotlinmania.rustlang.core.num.trailingZeros
 import io.github.kotlinmania.rustlang.core.ptr.constptr.asRef
-import io.github.kotlinmania.rustlang.core.ptr.constptr.len
 import io.github.kotlinmania.rustlang.core.slice.asPtr
-import io.github.kotlinmania.rustlang.core.slice.len
-import io.github.kotlinmania.rustlang.core.str.len
 
 public fun matchUriVectored(bytes: Bytes) {
-    while (bytes.asRef().len() >= 16) {
+    while (bytes.asRef().size >= 16) {
         val advance = matchUrlChar16Sse(bytes.asRef())
         bytes.advance(advance)
         if (advance != 16) {
@@ -38,7 +35,7 @@ internal fun matchUrlChar16Sse(buf: List<UByte>): Int {
 }
 
 public fun matchHeaderValueVectored(bytes: Bytes) {
-    while (bytes.asRef().len() >= 16) {
+    while (bytes.asRef().size >= 16) {
         val advance = matchHeaderValueChar16Sse(bytes.asRef())
         bytes.advance(advance)
         if (advance != 16) {
