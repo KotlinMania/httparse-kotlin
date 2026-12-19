@@ -1,6 +1,7 @@
 // port-lint: source iter.rs
 package io.github.kotlinmania.httparse.iter
 
+import io.github.kotlinmania.rustlang.core.Usize
 import io.github.kotlinmania.rustlang.core.convert.AsRef
 import io.github.kotlinmania.rustlang.core.marker.PhantomData
 import io.github.kotlinmania.rustlang.core.mem.FieldSpec
@@ -11,14 +12,11 @@ import io.github.kotlinmania.rustlang.core.mem.StructTypeLayout
 import io.github.kotlinmania.rustlang.core.mem.linearSliceView
 import io.github.kotlinmania.rustlang.core.ptr.ConstPtr
 import io.github.kotlinmania.rustlang.core.ptr.constptr.add
-import io.github.kotlinmania.rustlang.core.ptr.constptr.asRef
-import io.github.kotlinmania.rustlang.core.ptr.constptr.len
 import io.github.kotlinmania.rustlang.core.ptr.constptr.offsetFrom
 import io.github.kotlinmania.rustlang.core.ptr.constptr.sub
 import io.github.kotlinmania.rustlang.core.result.Result
 import io.github.kotlinmania.rustlang.core.slice.asPtr
-import io.github.kotlinmania.rustlang.core.slice.len
-import io.github.kotlinmania.rustlang.core.str.len
+import io.github.kotlinmania.rustlang.core.toUsize
 
 public open class Bytes internal constructor(
     internal var start: ConstPtr,
@@ -46,9 +44,9 @@ public open class Bytes internal constructor(
             }
         }
 
-    public open fun sizeHint(): Pair<Int, Int?> = Pair(0, null)
+    public open fun sizeHint(): Pair<Usize, Usize?> = Pair(Usize.ZERO, null)
 
-    public open fun pos(): Int = this.cursor.rawAddress.toInt() - this.start.rawAddress.toInt()
+    public open fun pos(): Usize = this.cursor.rawAddress.toUsize() - this.start.rawAddress.toUsize()
 
     public open fun peek(): UByte? =
         if (((this.cursor).rawAddress.toULong() < (this.end).rawAddress.toULong())) {
@@ -67,7 +65,7 @@ public open class Bytes internal constructor(
      * That means there are at least `n - 1` bytes between `self.cursor` and `self.end`
      * and `self.cursor.add(n)` is either `self.end` or points to a valid byte.
      */
-    public open fun peekAhead(n: Int): UByte? {
+    public open fun peekAhead(n: Usize): UByte? {
         check(n <= this.len())
         // SAFETY: by preconditions
         val p = this.cursor.add(n, PrimitiveLayouts.U8)
@@ -80,11 +78,20 @@ public open class Bytes internal constructor(
         }
     }
 
-    public open fun <U> peekN(n: Int, tryFromUFn: (List<UByte>) -> Result<U, *>): U? {
+    public open fun <U> peekN(n: Usize, tryFromUFn: (List<UByte>) -> Result<U, *>): U? {
         // Note: once we bump MSRC, use const generics to allow only [u8; N] reads
         // Note: drop `n` arg in favour of const
         // let n = core.mem.sizeOf::<U>();
-        return tryFromUFn((run { val rRecv = this.asRef(); val rRng = 0 until n; if (rRng.first >= 0 && rRng.last + 1 <= rRecv.size && rRng.first <= rRng.last + 1) rRecv.subList(rRng.first, rRng.last + 1) else null } ?: return null)).ok()
+        return tryFromUFn(
+            (
+                run {
+                    val rRecv = this.asRef()
+                    val rStart = 0u.toUsize()
+                    val rEnd = n
+                    if (rStart <= rEnd && rEnd <= rRecv.size.toUsize()) rRecv.subList(rStart.toIndex(), rEnd.toIndex()) else null
+                } ?: return null
+            ),
+        ).ok()
     }
 
     /**
@@ -95,7 +102,7 @@ public open class Bytes internal constructor(
      * Caller must ensure that Bytes hasn't been advanced/bumped by more than [Bytes.len].
      */
     public open fun bump() {
-        this.advance(1)
+        this.advance(1u.toUsize())
     }
 
     /**
@@ -105,14 +112,14 @@ public open class Bytes internal constructor(
      *
      * Caller must ensure that Bytes hasn't been advanced/bumped by more than [Bytes.len].
      */
-    public open fun advance(n: Int) {
+    public open fun advance(n: Usize) {
         this.cursor = this.cursor.add(n, PrimitiveLayouts.U8)
         check(((this.cursor).rawAddress.toULong() <= (this.end).rawAddress.toULong())) { "overflow" }
     }
 
-    public open fun len(): Int = this.end.rawAddress.toInt() - this.cursor.rawAddress.toInt()
+    public open fun len(): Usize = this.end.rawAddress.toUsize() - this.cursor.rawAddress.toUsize()
 
-    public open fun isEmpty(): Boolean = this.len() == 0
+    public open fun isEmpty(): Boolean = this.len() == 0u.toUsize()
 
     public open fun slice(): List<UByte> {
         // SAFETY: not moving position at all, so it's safe
@@ -130,8 +137,8 @@ public open class Bytes internal constructor(
      * Caller must ensure that `skip` is at most the number of advances (i.e., `bytes.advance(3)`
      * implies a skip of at most 3).
      */
-    public open fun sliceSkip(skip: Int): List<UByte> {
-        check(skip <= this.cursor.offsetFrom(this.start, PrimitiveLayouts.U8))
+    public open fun sliceSkip(skip: Usize): List<UByte> {
+        check(skip <= this.cursor.offsetFrom(this.start, PrimitiveLayouts.U8).toUsize())
         val head = sliceFromPtrRange(this.start, this.cursor.sub(skip, PrimitiveLayouts.U8))
         this.commit()
         return head
@@ -146,7 +153,7 @@ public open class Bytes internal constructor(
      *
      * see [Bytes.advance] safety comment.
      */
-    public open fun advanceAndCommit(n: Int) {
+    public open fun advanceAndCommit(n: Usize) {
         this.advance(n)
         this.commit()
     }
@@ -190,12 +197,13 @@ public open class Bytes internal constructor(
             StructTypeLayout(
                 StructLayout.compute(
                     name = "Bytes",
-                    fields = listOf(
-                        FieldSpec("start", 8L, 8L),
-                        FieldSpec("end", 8L, 8L),
-                        FieldSpec("cursor", 8L, 8L),
-                        FieldSpec("phantom", 0L, 1L),
-                    ),
+                    fields =
+                        listOf(
+                            FieldSpec("start", 8L, 8L),
+                            FieldSpec("end", 8L, 8L),
+                            FieldSpec("cursor", 8L, 8L),
+                            FieldSpec("phantom", 0L, 1L),
+                        ),
                     repr = ReprKind.RUST,
                 ),
                 { addr ->
@@ -221,19 +229,20 @@ public open class Bytes internal constructor(
             end: ConstPtr,
             cursor: ConstPtr,
             phantom: PhantomData<Unit>,
-        ): Bytes = Bytes(
-            start = start,
-            end = end,
-            cursorCtorArg = cursor,
-            phantomCtorArg = phantom,
-        )
+        ): Bytes =
+            Bytes(
+                start = start,
+                end = end,
+                cursorCtorArg = cursor,
+                phantomCtorArg = phantom,
+            )
 
         public fun new(slice: List<UByte>): Bytes {
             val start = slice.asPtr()
             // SAFETY: obtain pointer to slice end; start points to slice start.
-            val end = start.add(slice.size, PrimitiveLayouts.U8)
+            val end = start.add(slice.size.toUsize(), PrimitiveLayouts.U8)
             val cursor = start
-            return Bytes(start = start, end = end, cursor = cursor, phantom = PhantomData)
+            return Bytes(start = start, end = end, cursor = cursor, phantom = PhantomData())
         }
     }
 }
@@ -245,5 +254,5 @@ public open class Bytes internal constructor(
  */
 internal fun sliceFromPtrRange(start: ConstPtr, end: ConstPtr): List<UByte> {
     check(((start).rawAddress.toULong() <= (end).rawAddress.toULong()))
-    return linearSliceView(start, end.rawAddress.toInt() - start.rawAddress.toInt(), PrimitiveLayouts.U8)
+    return linearSliceView(start, end.rawAddress.toUsize() - start.rawAddress.toUsize(), PrimitiveLayouts.U8)
 }

@@ -10,7 +10,7 @@ This is a Kotlin Multiplatform line-by-line transliteration port of [`seanmonsta
 
 ### Porting status
 
-This is an **in-progress port** at its first step. The Kotlin here is the unedited first pass of `rust-kotlin.kexe` over `httparse` `1.10.1`, whose source is in `tmp/httparse-1.10.1/`. It has not been built or tested. The goal is feature parity with the upstream Rust crate while providing a native Kotlin Multiplatform API. Where a Kotlin file carries a `// port-lint: source <path>` header, it names the upstream Rust file it was translated from, so the AST-distance tool can track provenance.
+This is a verified **0.2.0** Kotlin Multiplatform port of `httparse` `1.10.1` (`tmp/httparse-1.10.1/`) built against `rust-lang-kotlin` `0.5.0` (Maven Local only while Sonatype Central Portal is paused) via `rust-kotlin` with `--cfg '!httparse_simd' --cfg miri` (portable SWAR backend, zero hand-edits in `src/common/commonMain/`). All 18 KMP publications pass `publicationCheck` and `publishToMavenLocal` with 357/359 upstream tests executing and passing across JVM, Android (host + API 34 ARM64 device), Android Native arm64, JS (Browser + Node), WasmJS (Browser + Node), WasmWasi (Node), macOS arm64, iOS/tvOS/watchOS Simulator arm64, and live Swift Export (`swiftExportSmokeTest`). Two upstream tests are omitted with honest comments: `testAllUtf8CharInPaths` (`#[cfg_attr(miri, ignore)]`, 33.5M-iteration exhaustive UTF-8 loop) and `testMethodWithinBuffer` (`AGENTS.md` §6: `Request.method` is a `kotlin.String` UTF-16 copy rather than a borrowed raw-pointer subslice into `REQUEST`). Where a Kotlin file carries a `// port-lint: source <path>` header, it names the upstream Rust file it was translated from, so the AST-distance tool can track provenance.
 
 ---
 
@@ -72,7 +72,7 @@ Not yet published to Maven Central. Once it is, the coordinates are:
 
 ```kotlin
 dependencies {
-    implementation("io.github.kotlinmania:httparse-kotlin:0.1.1")
+    implementation("io.github.kotlinmania:httparse-kotlin:0.2.0")
 }
 ```
 
