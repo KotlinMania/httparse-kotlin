@@ -1,22 +1,19 @@
 package io.github.kotlinmania.httparse
 
 import io.github.kotlinmania.httparse.iter.Bytes
+import io.github.kotlinmania.rustlang.core.Usize
 import io.github.kotlinmania.rustlang.core.fmt.DebugStruct
 import io.github.kotlinmania.rustlang.core.mem.FieldSpec
 import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.mem.ReprKind
 import io.github.kotlinmania.rustlang.core.mem.StructLayout
 import io.github.kotlinmania.rustlang.core.mem.StructTypeLayout
+import io.github.kotlinmania.rustlang.core.mem.TypeLayout
 import io.github.kotlinmania.rustlang.core.mem.maybeuninit.MaybeUninit
-import io.github.kotlinmania.rustlang.core.mem.rustDerefPtr
-import io.github.kotlinmania.rustlang.core.ptr.MutPtr
-import io.github.kotlinmania.rustlang.core.ptr.constptr.len
-import io.github.kotlinmania.rustlang.core.ptr.mutptr.len
-import io.github.kotlinmania.rustlang.core.ptr.nonnull.NonNull
-import io.github.kotlinmania.rustlang.core.slice.asPtr
-import io.github.kotlinmania.rustlang.core.slice.len
+import io.github.kotlinmania.rustlang.core.mem.maybeuninit.sliceAsMaybeUninitMut
+import io.github.kotlinmania.rustlang.core.ptr.MutRef
 import io.github.kotlinmania.rustlang.core.str.fromUtf8
-import io.github.kotlinmania.rustlang.core.str.len
+import io.github.kotlinmania.rustlang.core.toUsize
 import io.github.kotlinmania.rustlang.core.result.Result as RustResult
 
 // Note: Move this into the error enum once v2.0 is released.
@@ -70,7 +67,7 @@ public open class ParserConfig(
 ) {
     public open fun clone(): ParserConfig = ParserConfig(allowSpacesAfterHeaderNameInResponses, allowObsoleteMultilineHeadersInResponses, allowMultipleSpacesInRequestLineDelimiters, allowMultipleSpacesInResponseStatusDelimiters, allowSpaceBeforeFirstHeaderName, ignoreInvalidHeadersInResponses, ignoreInvalidHeadersInRequests)
 
-    override fun toString(): String = "ParserConfig(allowSpacesAfterHeaderNameInResponses=$allowSpacesAfterHeaderNameInResponses, allowObsoleteMultilineHeadersInResponses=$allowObsoleteMultilineHeadersInResponses, allowMultipleSpacesInRequestLineDelimiters=$allowMultipleSpacesInRequestLineDelimiters, allowMultipleSpacesInResponseStatusDelimiters=$allowMultipleSpacesInResponseStatusDelimiters, allowSpaceBeforeFirstHeaderName=$allowSpaceBeforeFirstHeaderName, ignoreInvalidHeadersInResponses=$ignoreInvalidHeadersInResponses, ignoreInvalidHeadersInRequests=$ignoreInvalidHeadersInRequests)"
+    override fun toString(): String = "ParserConfig { allow_spaces_after_header_name_in_responses: $allowSpacesAfterHeaderNameInResponses, allow_obsolete_multiline_headers_in_responses: $allowObsoleteMultilineHeadersInResponses, allow_multiple_spaces_in_request_line_delimiters: $allowMultipleSpacesInRequestLineDelimiters, allow_multiple_spaces_in_response_status_delimiters: $allowMultipleSpacesInResponseStatusDelimiters, allow_space_before_first_header_name: $allowSpaceBeforeFirstHeaderName, ignore_invalid_headers_in_responses: $ignoreInvalidHeadersInResponses, ignore_invalid_headers_in_requests: $ignoreInvalidHeadersInRequests }"
 
     /**
      * Sets whether spaces and tabs should be allowed after header names in responses.
@@ -144,14 +141,14 @@ public open class ParserConfig(
      * import httparse.EMPTY_HEADER
      * import io.github.kotlinmania.rustlang.core.result.Result as RustResult
      *
-     * val buf = "HTTP/1.1 200 OK\r\nFolded-Header: hello\r\n there \r\n\r\n".encodeToByteArray()
+     * val buf = "HTTP/1.1 200 OK\r\nFolded-Header: hello\r\n there \r\n\r\n".encodeToByteArray().map { it.toUByte() }
      * val headers = MutableList(16) { EMPTY_HEADER }
      * var response = httparse.Response.new(headers)
      * val res = httparse.ParserConfig.default().allowObsoleteMultilineHeadersInResponses(true).parseResponse(response, buf)
-     * check((res).rustEquals(RustResult.Ok(httparse.Status.Complete(buf.size))))
-     * check(response.headers.size == 1)
+     * check((res).rustEquals(RustResult.Ok<Usize, Error>(httparse.Status.Complete(buf.size.toUsize()))))
+     * check(response.headers.size.toUsize() == 1u.toUsize())
      * check(response.headers[0].name == "Folded-Header")
-     * check(response.headers[0].value == "hello\r\n there".encodeToByteArray())
+     * check(response.headers[0].value == "hello\r\n there".encodeToByteArray().map { it.toUByte() })
      * ```
      */
     public open fun allowObsoleteMultilineHeadersInResponses(value: Boolean): ParserConfig {
@@ -176,17 +173,17 @@ public open class ParserConfig(
      * import httparse.EMPTY_HEADER
      * import io.github.kotlinmania.rustlang.core.result.Result as RustResult
      *
-     * val buf = "HTTP/1.1 200 OK\r\n Space-Before-Header: hello there\r\n\r\n".encodeToByteArray()
+     * val buf = "HTTP/1.1 200 OK\r\n Space-Before-Header: hello there\r\n\r\n".encodeToByteArray().map { it.toUByte() }
      * val headers = MutableList(1) { EMPTY_HEADER }
      * var response = httparse.Response.new(headers)
      * val result = httparse.ParserConfig.default().allowSpaceBeforeFirstHeaderName(true).parseResponse(response, buf)
-     * check((result).rustEquals(RustResult.Ok(httparse.Status.Complete(buf.size))))
+     * check((result).rustEquals(RustResult.Ok<Usize, Error>(httparse.Status.Complete(buf.size.toUsize()))))
      * check(response.version!! == 1u.toUByte())
      * check(response.code!! == 200u.toUShort())
      * check(response.reason!! == "OK")
-     * check(response.headers.size == 1)
+     * check(response.headers.size.toUsize() == 1u.toUsize())
      * check(response.headers[0].name == "Space-Before-Header")
-     * check(response.headers[0].value == "hello there".encodeToByteArray())
+     * check(response.headers[0].value == "hello there".encodeToByteArray().toUByteArray().asList())
      * ```
      */
     public open fun allowSpaceBeforeFirstHeaderName(value: Boolean): ParserConfig {
@@ -202,12 +199,12 @@ public open class ParserConfig(
     /**
      * Parses a request with the given config.
      */
-    public open fun parseRequest(request: Request, buf: List<UByte>): Result<Int> = request.parseWithConfig(buf, this)
+    public open fun parseRequest(request: Request, buf: List<UByte>): Result<Usize> = request.parseWithConfig(buf, this)
 
     /**
      * Parses a request with the given config and buffer for headers
      */
-    public open fun parseRequestWithUninitHeaders(request: Request, buf: List<UByte>, headers: MutableList<MaybeUninit<Header>>): Result<Int> = request.parseWithConfigAndUninitHeaders(buf, this, headers)
+    public open fun parseRequestWithUninitHeaders(request: Request, buf: List<UByte>, headers: MutableList<MaybeUninit<Header>>): Result<Usize> = request.parseWithConfigAndUninitHeaders(buf, this, headers)
 
     /**
      * Sets whether invalid header lines should be silently ignored in responses.
@@ -257,27 +254,28 @@ public open class ParserConfig(
     /**
      * Parses a response with the given config.
      */
-    public open fun parseResponse(response: Response, buf: List<UByte>): Result<Int> = response.parseWithConfig(buf, this)
+    public open fun parseResponse(response: Response, buf: List<UByte>): Result<Usize> = response.parseWithConfig(buf, this)
 
     /**
      * Parses a response with the given config and buffer for headers
      */
-    public open fun parseResponseWithUninitHeaders(response: Response, buf: List<UByte>, headers: MutableList<MaybeUninit<Header>>): Result<Int> = response.parseWithConfigAndUninitHeaders(buf, this, headers)
+    public open fun parseResponseWithUninitHeaders(response: Response, buf: List<UByte>, headers: MutableList<MaybeUninit<Header>>): Result<Usize> = response.parseWithConfigAndUninitHeaders(buf, this, headers)
 
     public companion object {
         public val TYPE_LAYOUT: StructTypeLayout<ParserConfig> =
             StructTypeLayout(
                 StructLayout.compute(
                     name = "ParserConfig",
-                    fields = listOf(
-                        FieldSpec("allowSpacesAfterHeaderNameInResponses", 1L, 1L),
-                        FieldSpec("allowObsoleteMultilineHeadersInResponses", 1L, 1L),
-                        FieldSpec("allowMultipleSpacesInRequestLineDelimiters", 1L, 1L),
-                        FieldSpec("allowMultipleSpacesInResponseStatusDelimiters", 1L, 1L),
-                        FieldSpec("allowSpaceBeforeFirstHeaderName", 1L, 1L),
-                        FieldSpec("ignoreInvalidHeadersInResponses", 1L, 1L),
-                        FieldSpec("ignoreInvalidHeadersInRequests", 1L, 1L),
-                    ),
+                    fields =
+                        listOf(
+                            FieldSpec("allowSpacesAfterHeaderNameInResponses", 1L, 1L),
+                            FieldSpec("allowObsoleteMultilineHeadersInResponses", 1L, 1L),
+                            FieldSpec("allowMultipleSpacesInRequestLineDelimiters", 1L, 1L),
+                            FieldSpec("allowMultipleSpacesInResponseStatusDelimiters", 1L, 1L),
+                            FieldSpec("allowSpaceBeforeFirstHeaderName", 1L, 1L),
+                            FieldSpec("ignoreInvalidHeadersInResponses", 1L, 1L),
+                            FieldSpec("ignoreInvalidHeadersInRequests", 1L, 1L),
+                        ),
                     repr = ReprKind.RUST,
                 ),
                 { addr ->
@@ -320,7 +318,7 @@ public open class ParserConfig(
  * ```kotlin
  * import httparse.EMPTY_HEADER
  *
- * val buf = "GET /404 HTTP/1.1\r\nHost:".encodeToByteArray()
+ * val buf = "GET /404 HTTP/1.1\r\nHost:".encodeToByteArray().map { it.toUByte() }
  * val headers = MutableList(16) { EMPTY_HEADER }
  * var req = httparse.Request.new(headers)
  * val res = req.parse(buf).unwrap()
@@ -373,96 +371,136 @@ public open class Request(
         return result
     }
 
-    override fun toString(): String = "Request(method=$method, path=$path, version=$version, headers=$headers)"
+    override fun toString(): String = "Request { method: ${method?.let { "Some(\"$it\")" } ?: "None"}, path: ${path?.let { "Some(\"$it\")" } ?: "None"}, version: ${version?.let { "Some($it)" } ?: "None"}, headers: $headers }"
 
-    public open fun parseWithConfigAndUninitHeaders(buf: List<UByte>, config: ParserConfig, headers: MutableList<MaybeUninit<Header>>): Result<Int> {
-        val origLen = buf.size
+    public open fun parseWithConfigAndUninitHeaders(buf: List<UByte>, config: ParserConfig, headers: MutableList<MaybeUninit<Header>>): Result<Usize> {
+        var headersSlot = headers
+        val headersStorage =
+            MutRef(
+                0L,
+                object : TypeLayout<MutableList<MaybeUninit<Header>>> {
+                    override val sizeBytes: Long get() = 8L
+                    override val alignBytes: Long get() = 8L
+                    override fun readNative(addr: Long): MutableList<MaybeUninit<Header>> = headersSlot
+                    override fun writeNative(addr: Long, value: MutableList<MaybeUninit<Header>>) {
+                        headersSlot = value
+                    }
+                },
+            )
+        val origLen = buf.size.toUsize()
         val bytes = Bytes.new(buf)
-        when (val matchVal = when (val tryResult = skipEmptyLines(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
-            is Status.Complete -> {
-                val (v) = matchVal
-                v
+        when (
+            when (val tryResult = skipEmptyLines(bytes)) {
+                is RustResult.Ok<*, *> -> tryResult.okValue()
+                is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
             }
+        ) {
+            is Status.Complete -> {}
             is Status.Partial -> {
-                return RustResult.Ok<Int, Error>(Status.Partial())
+                return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
             }
         }
         val method =
-            when (val matchVal1 = when (val tryResult = parseMethod(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
+            when (
+                val matchVal1 =
+                    when (val tryResult = parseMethod(bytes)) {
+                        is RustResult.Ok<*, *> -> tryResult.okValue()
+                        is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
+                    }
+            ) {
                 is Status.Complete -> {
-                    val (v1) = matchVal1
-                    v1
+                    val (v) = matchVal1
+                    v
                 }
                 is Status.Partial -> {
-                    return RustResult.Ok<Int, Error>(Status.Partial())
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
                 }
             }
         this.method = method
         if (config.allowMultipleSpacesInRequestLineDelimiters) {
-            when (val matchVal2 = when (val tryResult = skipSpaces(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
+            when (
+                when (val tryResult = skipSpaces(bytes)) {
+                    is RustResult.Ok<*, *> -> tryResult.okValue()
+                    is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
+                }
+            ) {
+                is Status.Complete -> {}
+                is Status.Partial -> {
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
+                }
+            }
+        }
+        this.path =
+            when (
+                val matchVal3 =
+                    when (val tryResult = parseUri(bytes)) {
+                        is RustResult.Ok<*, *> -> tryResult.okValue()
+                        is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
+                    }
+            ) {
                 is Status.Complete -> {
-                    val (v2) = matchVal2
+                    val (v1) = matchVal3
+                    v1
+                }
+                is Status.Partial -> {
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
+                }
+            }
+        if (config.allowMultipleSpacesInRequestLineDelimiters) {
+            when (
+                when (val tryResult = skipSpaces(bytes)) {
+                    is RustResult.Ok<*, *> -> tryResult.okValue()
+                    is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
+                }
+            ) {
+                is Status.Complete -> {}
+                is Status.Partial -> {
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
+                }
+            }
+        }
+        this.version =
+            when (
+                val matchVal5 =
+                    when (val tryResult = parseVersion(bytes)) {
+                        is RustResult.Ok<*, *> -> tryResult.okValue()
+                        is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
+                    }
+            ) {
+                is Status.Complete -> {
+                    val (v2) = matchVal5
                     v2
                 }
                 is Status.Partial -> {
-                    return RustResult.Ok<Int, Error>(Status.Partial())
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
                 }
             }
-        }
-        this.path = when (val matchVal3 = when (val tryResult = parseUri(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
-            is Status.Complete -> {
-                val (v3) = matchVal3
-                v3
-            }
-            is Status.Partial -> {
-                return RustResult.Ok<Int, Error>(Status.Partial())
-            }
-        }
-        if (config.allowMultipleSpacesInRequestLineDelimiters) {
-            when (val matchVal4 = when (val tryResult = skipSpaces(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
-                is Status.Complete -> {
-                    val (v4) = matchVal4
-                    v4
+        when (
+            when (val matchVal6 = bytes.next()) {
+                null -> {
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
                 }
-                is Status.Partial -> {
-                    return RustResult.Ok<Int, Error>(Status.Partial())
+                else -> {
+                    val b = matchVal6
+                    b
                 }
             }
-        }
-        this.version = when (val matchVal5 = when (val tryResult = parseVersion(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
-            is Status.Complete -> {
-                val (v5) = matchVal5
-                v5
-            }
-            is Status.Partial -> {
-                return RustResult.Ok<Int, Error>(Status.Partial())
-            }
-        }
-        when (when (val matchVal6 = bytes.next()) {
-            null -> {
-                return RustResult.Ok<Int, Error>(Status.Partial())
-            }
-            else -> {
-                val b = matchVal6
-                b
-            }
-        }) {
+        ) {
             13u.toUByte() -> {
-                when (val matchVal8 = when (val matchVal7 = bytes.next()) {
-                    null -> {
-                        return RustResult.Ok<Int, Error>(Status.Partial())
+                when (
+                    when (val matchVal7 = bytes.next()) {
+                        null -> {
+                            return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
+                        }
+                        else -> {
+                            val b1 = matchVal7
+                            b1
+                        }
                     }
+                ) {
+                    10u.toUByte() -> {}
                     else -> {
-                        val b1 = matchVal7
-                        b1
-                    }
-                }) {
-                    10u.toUByte() -> {
-                        val v6 = matchVal8
-                        v6
-                    }
-                    else -> {
-                        return RustResult.Err<Int, Error>(Error.NewLine)
+                        return RustResult.Err<Status<Usize>, Error>(Error.NewLine)
                     }
                 }
                 bytes.slice()
@@ -471,23 +509,29 @@ public open class Request(
                 bytes.slice()
             }
             else -> {
-                return RustResult.Err<Int, Error>(Error.NewLine)
+                return RustResult.Err<Status<Usize>, Error>(Error.NewLine)
             }
         }
         val len = origLen - bytes.len()
         val headersLen =
-            when (val matchVal9 = when (val tryResult = parseHeadersIterUninit(headers, bytes, HeaderParserConfig(allowSpacesAfterHeaderName = false, allowObsoleteMultilineHeaders = false, allowSpaceBeforeFirstHeaderName = config.allowSpaceBeforeFirstHeaderName, ignoreInvalidHeaders = config.ignoreInvalidHeadersInRequests))) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
+            when (
+                val matchVal9 =
+                    when (val tryResult = parseHeadersIterUninit(headersStorage, bytes, HeaderParserConfig(allowSpacesAfterHeaderName = false, allowObsoleteMultilineHeaders = false, allowSpaceBeforeFirstHeaderName = config.allowSpaceBeforeFirstHeaderName, ignoreInvalidHeaders = config.ignoreInvalidHeadersInRequests))) {
+                        is RustResult.Ok<*, *> -> tryResult.okValue()
+                        is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
+                    }
+            ) {
                 is Status.Complete -> {
-                    val (v7) = matchVal9
-                    v7
+                    val (v3) = matchVal9
+                    v3
                 }
                 is Status.Partial -> {
-                    return RustResult.Ok<Int, Error>(Status.Partial())
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
                 }
             }
         // SAFETY: see `parseHeadersIterUninit` guarantees
-        this.headers = assumeInitSlice(headers)
-        return RustResult.Ok<Int, Error>(Status.Complete(len + headersLen))
+        this.headers = assumeInitSlice(headersStorage.read())
+        return RustResult.Ok<Status<Usize>, Error>(Status.Complete(len + headersLen))
     }
 
     /**
@@ -496,27 +540,25 @@ public open class Request(
      *
      * For more information, see `parse`
      */
-    public open fun parseWithUninitHeaders(buf: List<UByte>, headers: MutableList<MaybeUninit<Header>>): Result<Int> = this.parseWithConfigAndUninitHeaders(buf, ParserConfig.default(), headers)
+    public open fun parseWithUninitHeaders(buf: List<UByte>, headers: MutableList<MaybeUninit<Header>>): Result<Usize> = this.parseWithConfigAndUninitHeaders(buf, ParserConfig.default(), headers)
 
-    public open fun parseWithConfig(buf: List<UByte>, config: ParserConfig): Result<Int> {
+    public open fun parseWithConfig(buf: List<UByte>, config: ParserConfig): Result<Usize> {
         val headers = (this.headers).also { this.headers = mutableListOf() }
         // SAFETY: see `parseHeadersIterUninit` guarantees
         return run {
-            val headers1: MutPtr = NonNull.from(headers).asPtr()
-            val headers2 = MutPtr(headers1.rawAddress, headers1.rawMeta)
             run {
-                val matchVal = this.parseWithConfigAndUninitHeaders(buf, config, rustDerefPtr<MutableList<MaybeUninit<Header>>>(headers2))
+                val matchVal = this.parseWithConfigAndUninitHeaders(buf, config, sliceAsMaybeUninitMut(headers))
                 when {
                     matchVal is RustResult.Ok && matchVal.okValue() is Status.Complete -> {
                         val okValueVal = matchVal.okValue()
                         check(okValueVal is Status.Complete)
                         val (idx) = okValueVal
-                        RustResult.Ok<Int, Error>(Status.Complete(idx))
+                        RustResult.Ok<Status<Usize>, Error>(Status.Complete(idx))
                     }
                     else -> {
                         val other = matchVal
                         // put the original headers back
-                        this.headers = rustDerefPtr<MutableList<Header>>((MutPtr(headers2.rawAddress, headers2.rawMeta)))
+                        this.headers = headers
                         other
                     }
                 }
@@ -529,7 +571,7 @@ public open class Request(
      *
      * Returns byte offset in `buf` to start of HTTP body.
      */
-    public open fun parse(buf: List<UByte>): Result<Int> = this.parseWithConfig(buf, ParserConfig.default())
+    public open fun parse(buf: List<UByte>): Result<Usize> = this.parseWithConfig(buf, ParserConfig.default())
 
     public companion object {
         /**
@@ -582,33 +624,31 @@ public open class Response(
         return result
     }
 
-    override fun toString(): String = "Response(version=$version, code=$code, reason=$reason, headers=$headers)"
+    override fun toString(): String = "Response { version: ${version?.let { "Some($it)" } ?: "None"}, code: ${code?.let { "Some($it)" } ?: "None"}, reason: ${reason?.let { "Some(\"$it\")" } ?: "None"}, headers: $headers }"
 
     /**
      * Try to parse a buffer of bytes into this `Response`.
      */
-    public open fun parse(buf: List<UByte>): Result<Int> = this.parseWithConfig(buf, ParserConfig.default())
+    public open fun parse(buf: List<UByte>): Result<Usize> = this.parseWithConfig(buf, ParserConfig.default())
 
-    public open fun parseWithConfig(buf: List<UByte>, config: ParserConfig): Result<Int> {
+    public open fun parseWithConfig(buf: List<UByte>, config: ParserConfig): Result<Usize> {
         val headers = (this.headers).also { this.headers = mutableListOf() }
         // SAFETY: see guarantees of [parseHeadersIterUninit], which leaves no uninitialized
         // headers around. On failure, the original headers are restored.
         return run {
-            val headers1: MutPtr = NonNull.from(headers).asPtr()
-            val headers2 = MutPtr(headers1.rawAddress, headers1.rawMeta)
             run {
-                val matchVal = this.parseWithConfigAndUninitHeaders(buf, config, rustDerefPtr<MutableList<MaybeUninit<Header>>>(headers2))
+                val matchVal = this.parseWithConfigAndUninitHeaders(buf, config, sliceAsMaybeUninitMut(headers))
                 when {
                     matchVal is RustResult.Ok && matchVal.okValue() is Status.Complete -> {
                         val okValueVal = matchVal.okValue()
                         check(okValueVal is Status.Complete)
                         val (idx) = okValueVal
-                        RustResult.Ok<Int, Error>(Status.Complete(idx))
+                        RustResult.Ok<Status<Usize>, Error>(Status.Complete(idx))
                     }
                     else -> {
                         val other = matchVal
                         // put the original headers back
-                        this.headers = rustDerefPtr<MutableList<Header>>((MutPtr(headers2.rawAddress, headers2.rawMeta)))
+                        this.headers = headers
                         other
                     }
                 }
@@ -616,67 +656,97 @@ public open class Response(
         }
     }
 
-    public open fun parseWithConfigAndUninitHeaders(buf: List<UByte>, config: ParserConfig, headers: MutableList<MaybeUninit<Header>>): Result<Int> {
-        val origLen = buf.size
+    public open fun parseWithConfigAndUninitHeaders(buf: List<UByte>, config: ParserConfig, headers: MutableList<MaybeUninit<Header>>): Result<Usize> {
+        var headersSlot = headers
+        val headersStorage =
+            MutRef(
+                0L,
+                object : TypeLayout<MutableList<MaybeUninit<Header>>> {
+                    override val sizeBytes: Long get() = 8L
+                    override val alignBytes: Long get() = 8L
+                    override fun readNative(addr: Long): MutableList<MaybeUninit<Header>> = headersSlot
+                    override fun writeNative(addr: Long, value: MutableList<MaybeUninit<Header>>) {
+                        headersSlot = value
+                    }
+                },
+            )
+        val origLen = buf.size.toUsize()
         val bytes = Bytes.new(buf)
-        when (val matchVal = when (val tryResult = skipEmptyLines(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
-            is Status.Complete -> {
-                val (v) = matchVal
-                v
+        when (
+            when (val tryResult = skipEmptyLines(bytes)) {
+                is RustResult.Ok<*, *> -> tryResult.okValue()
+                is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
             }
+        ) {
+            is Status.Complete -> {}
             is Status.Partial -> {
-                return RustResult.Ok<Int, Error>(Status.Partial())
+                return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
             }
         }
-        this.version = when (val matchVal1 = when (val tryResult = parseVersion(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
-            is Status.Complete -> {
-                val (v1) = matchVal1
-                v1
+        this.version =
+            when (
+                val matchVal1 =
+                    when (val tryResult = parseVersion(bytes)) {
+                        is RustResult.Ok<*, *> -> tryResult.okValue()
+                        is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
+                    }
+            ) {
+                is Status.Complete -> {
+                    val (v) = matchVal1
+                    v
+                }
+                is Status.Partial -> {
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
+                }
             }
-            is Status.Partial -> {
-                return RustResult.Ok<Int, Error>(Status.Partial())
-            }
-        }
         run {
-            when (val matchVal3 = when (val matchVal2 = bytes.next()) {
-                null -> {
-                    return RustResult.Ok<Int, Error>(Status.Partial())
+            when (
+                when (val matchVal2 = bytes.next()) {
+                    null -> {
+                        return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
+                    }
+                    else -> {
+                        val b = matchVal2
+                        b
+                    }
                 }
+            ) {
+                32u.toUByte() -> {}
                 else -> {
-                    val b = matchVal2
-                    b
-                }
-            }) {
-                32u.toUByte() -> {
-                    val v2 = matchVal3
-                    v2
-                }
-                else -> {
-                    return RustResult.Err<Int, Error>(Error.Version)
+                    return RustResult.Err<Status<Usize>, Error>(Error.Version)
                 }
             }
             bytes.slice()
         }
         if (config.allowMultipleSpacesInResponseStatusDelimiters) {
-            when (val matchVal4 = when (val tryResult = skipSpaces(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
+            when (
+                when (val tryResult = skipSpaces(bytes)) {
+                    is RustResult.Ok<*, *> -> tryResult.okValue()
+                    is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
+                }
+            ) {
+                is Status.Complete -> {}
+                is Status.Partial -> {
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
+                }
+            }
+        }
+        this.code =
+            when (
+                val matchVal5 =
+                    when (val tryResult = parseCode(bytes)) {
+                        is RustResult.Ok<*, *> -> tryResult.okValue()
+                        is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
+                    }
+            ) {
                 is Status.Complete -> {
-                    val (v3) = matchVal4
-                    v3
+                    val (v1) = matchVal5
+                    v1
                 }
                 is Status.Partial -> {
-                    return RustResult.Ok<Int, Error>(Status.Partial())
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
                 }
             }
-        }
-        this.code = when (val matchVal5 = when (val tryResult = parseCode(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
-            is Status.Complete -> {
-                val (v4) = matchVal5
-                v4
-            }
-            is Status.Partial -> {
-                return RustResult.Ok<Int, Error>(Status.Partial())
-            }
-        }
         // RFC7230 says there must be `SP` and then reason-phrase, but admits
         // its only for legacy reasons. With the reason-phrase completely
         // optional (and preferred to be omitted) in HTTP2, we'll just
@@ -686,54 +756,64 @@ public open class Response(
         // So, a SP means parse a reason-phrase.
         // A newline means go to headers.
         // Anything else we'll say is a malformed status.
-        when (when (val matchVal6 = bytes.next()) {
-            null -> {
-                return RustResult.Ok<Int, Error>(Status.Partial())
+        when (
+            when (val matchVal6 = bytes.next()) {
+                null -> {
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
+                }
+                else -> {
+                    val b1 = matchVal6
+                    b1
+                }
             }
-            else -> {
-                val b1 = matchVal6
-                b1
-            }
-        }) {
+        ) {
             32u.toUByte() -> {
                 if (config.allowMultipleSpacesInResponseStatusDelimiters) {
-                    when (val matchVal7 = when (val tryResult = skipSpaces(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
-                        is Status.Complete -> {
-                            val (v5) = matchVal7
-                            v5
+                    when (
+                        when (val tryResult = skipSpaces(bytes)) {
+                            is RustResult.Ok<*, *> -> tryResult.okValue()
+                            is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
                         }
+                    ) {
+                        is Status.Complete -> {}
                         is Status.Partial -> {
-                            return RustResult.Ok<Int, Error>(Status.Partial())
+                            return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
                         }
                     }
                 }
                 bytes.slice()
-                this.reason = when (val matchVal8 = when (val tryResult = parseReason(bytes)) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
-                    is Status.Complete -> {
-                        val (v6) = matchVal8
-                        v6
+                this.reason =
+                    when (
+                        val matchVal8 =
+                            when (val tryResult = parseReason(bytes)) {
+                                is RustResult.Ok<*, *> -> tryResult.okValue()
+                                is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
+                            }
+                    ) {
+                        is Status.Complete -> {
+                            val (v2) = matchVal8
+                            v2
+                        }
+                        is Status.Partial -> {
+                            return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
+                        }
                     }
-                    is Status.Partial -> {
-                        return RustResult.Ok<Int, Error>(Status.Partial())
-                    }
-                }
             }
             13u.toUByte() -> {
-                when (val matchVal10 = when (val matchVal9 = bytes.next()) {
-                    null -> {
-                        return RustResult.Ok<Int, Error>(Status.Partial())
+                when (
+                    when (val matchVal9 = bytes.next()) {
+                        null -> {
+                            return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
+                        }
+                        else -> {
+                            val b2 = matchVal9
+                            b2
+                        }
                     }
+                ) {
+                    10u.toUByte() -> {}
                     else -> {
-                        val b2 = matchVal9
-                        b2
-                    }
-                }) {
-                    10u.toUByte() -> {
-                        val v7 = matchVal10
-                        v7
-                    }
-                    else -> {
-                        return RustResult.Err<Int, Error>(Error.Status)
+                        return RustResult.Err<Status<Usize>, Error>(Error.Status)
                     }
                 }
                 bytes.slice()
@@ -744,23 +824,29 @@ public open class Response(
                 this.reason = ""
             }
             else -> {
-                return RustResult.Err<Int, Error>(Error.Status)
+                return RustResult.Err<Status<Usize>, Error>(Error.Status)
             }
         }
         val len = origLen - bytes.len()
         val headersLen =
-            when (val matchVal11 = when (val tryResult = parseHeadersIterUninit(headers, bytes, HeaderParserConfig(allowSpacesAfterHeaderName = config.allowSpacesAfterHeaderNameInResponses, allowObsoleteMultilineHeaders = config.allowObsoleteMultilineHeadersInResponses, allowSpaceBeforeFirstHeaderName = config.allowSpaceBeforeFirstHeaderName, ignoreInvalidHeaders = config.ignoreInvalidHeadersInResponses))) { is RustResult.Ok<*, *> -> tryResult.okValue(); is RustResult.Err<*, *> -> return RustResult.Err<Int, Error>(tryResult.errValue()) }) {
+            when (
+                val matchVal11 =
+                    when (val tryResult = parseHeadersIterUninit(headersStorage, bytes, HeaderParserConfig(allowSpacesAfterHeaderName = config.allowSpacesAfterHeaderNameInResponses, allowObsoleteMultilineHeaders = config.allowObsoleteMultilineHeadersInResponses, allowSpaceBeforeFirstHeaderName = config.allowSpaceBeforeFirstHeaderName, ignoreInvalidHeaders = config.ignoreInvalidHeadersInResponses))) {
+                        is RustResult.Ok<*, *> -> tryResult.okValue()
+                        is RustResult.Err<*, *> -> return RustResult.Err<Status<Usize>, Error>(tryResult.errValue())
+                    }
+            ) {
                 is Status.Complete -> {
-                    val (v8) = matchVal11
-                    v8
+                    val (v3) = matchVal11
+                    v3
                 }
                 is Status.Partial -> {
-                    return RustResult.Ok<Int, Error>(Status.Partial())
+                    return RustResult.Ok<Status<Usize>, Error>(Status.Partial())
                 }
             }
         // SAFETY: see `parseHeadersIterUninit` guarantees
-        this.headers = assumeInitSlice(headers)
-        return RustResult.Ok<Int, Error>(Status.Complete(len + headersLen))
+        this.headers = assumeInitSlice(headersStorage.read())
+        return RustResult.Ok<Status<Usize>, Error>(Status.Complete(len + headersLen))
     }
 
     public companion object {
@@ -823,6 +909,8 @@ public open class Header(
         }
     }
 
+    override fun toString(): String = StringBuilder().also { this.fmt(it) }.toString()
+
     public companion object
 }
 
@@ -834,19 +922,20 @@ public open class HeaderParserConfig(
 ) {
     public open fun clone(): HeaderParserConfig = HeaderParserConfig(allowSpacesAfterHeaderName, allowObsoleteMultilineHeaders, allowSpaceBeforeFirstHeaderName, ignoreInvalidHeaders)
 
-    override fun toString(): String = "HeaderParserConfig(allowSpacesAfterHeaderName=$allowSpacesAfterHeaderName, allowObsoleteMultilineHeaders=$allowObsoleteMultilineHeaders, allowSpaceBeforeFirstHeaderName=$allowSpaceBeforeFirstHeaderName, ignoreInvalidHeaders=$ignoreInvalidHeaders)"
+    override fun toString(): String = "HeaderParserConfig { allow_spaces_after_header_name: $allowSpacesAfterHeaderName, allow_obsolete_multiline_headers: $allowObsoleteMultilineHeaders, allow_space_before_first_header_name: $allowSpaceBeforeFirstHeaderName, ignore_invalid_headers: $ignoreInvalidHeaders }"
 
     public companion object {
         public val TYPE_LAYOUT: StructTypeLayout<HeaderParserConfig> =
             StructTypeLayout(
                 StructLayout.compute(
                     name = "HeaderParserConfig",
-                    fields = listOf(
-                        FieldSpec("allowSpacesAfterHeaderName", 1L, 1L),
-                        FieldSpec("allowObsoleteMultilineHeaders", 1L, 1L),
-                        FieldSpec("allowSpaceBeforeFirstHeaderName", 1L, 1L),
-                        FieldSpec("ignoreInvalidHeaders", 1L, 1L),
-                    ),
+                    fields =
+                        listOf(
+                            FieldSpec("allowSpacesAfterHeaderName", 1L, 1L),
+                            FieldSpec("allowObsoleteMultilineHeaders", 1L, 1L),
+                            FieldSpec("allowSpaceBeforeFirstHeaderName", 1L, 1L),
+                            FieldSpec("ignoreInvalidHeaders", 1L, 1L),
+                        ),
                     repr = ReprKind.RUST,
                 ),
                 { addr ->

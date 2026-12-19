@@ -1,5 +1,9 @@
 package io.github.kotlinmania.httparse
 
+import io.github.kotlinmania.rustlang.core.Isize
+import io.github.kotlinmania.rustlang.core.Usize
+import io.github.kotlinmania.rustlang.core.toIsize
+import io.github.kotlinmania.rustlang.core.toUsize
 import io.github.kotlinmania.rustlang.core.result.Result as RustResult
 
 /**
@@ -70,6 +74,10 @@ public sealed class Error : io.github.kotlinmania.rustlang.core.error.Error {
 
     public fun toULong(): ULong = kmDiscriminant().toULong()
 
+    public fun toIsize(): Isize = kmDiscriminant().toIsize()
+
+    public fun toUsize(): Usize = kmDiscriminant().toUsize()
+
     public open fun descriptionStr(): String =
         when (this) {
             Error.HeaderName -> "invalid header name"
@@ -119,9 +127,18 @@ public sealed class Status<T> {
     /**
      * A partial result.
      */
-    public class Partial<T>() : Status<T>()
+    public class Partial<T> : Status<T>() {
+        override fun equals(other: Any?): Boolean = other is Partial<*>
+        override fun hashCode(): Int = "Status::Partial".hashCode()
+    }
 
     public fun rustEquals(other: Status<T>): Boolean = this == other
+
+    final override fun toString(): String =
+        when (this) {
+            is Complete -> "Complete($value)"
+            is Partial -> "Partial"
+        }
 
     /**
      * Convenience method to check if status is complete.
